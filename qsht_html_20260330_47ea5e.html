@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>外贸报价单系统 - 专业版</title>
+    <!-- 使用多个CDN备选，确保加载成功 -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- mammoth.js 用于 docx 解析 -->
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.4.2/mammoth.browser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #e9ecef;
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+            padding: 30px 20px;
+            color: #212529;
+        }
+
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        @media print {
+            .lang-bar, .left-panel, .print-btn, .gen-btn, .btn-group, 
+            .section-title, .upload-area, .add-product-btn, 
+            .status-msg, .help-text, .file-name, 
+            #dynamicActionBtn, #refreshPreviewBtn, .right-panel > .section-title {
+                display: none !important;
+            }
+            body, html {
+                background: white;
+                margin: 0;
+                padding: 0;
+            }
+            .right-panel {
+                padding: 0 !important;
+                background: white !important;
+                margin: 0 auto !important;
+                width: 100% !important;
+                box-shadow: none !important;
+            }
+            .quotation-preview {
+                box-shadow: none !important;
+                padding: 0.3in !important;
+                margin: 0 auto !important;
+                border-radius: 0 !important;
+                background: white !important;
+            }
+            @page {
+                margin: 0.5in;
+                size: auto;
+            }
+        }
+
+        .lang-bar {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .lang-btn {
+            background: white;
+            border: 1px solid #adb5bd;
+            padding: 6px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.2s;
+            font-size: 14px;
+        }
+
+        .lang-btn.active {
+            background: #0d6efd;
+            border-color: #0d6efd;
+            color: white;
+        }
+
+        .editor-preview {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 28px;
+        }
+
+        .left-panel {
+            flex: 1.2;
+            min-width: 340px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            padding: 20px 24px;
+            height: fit-content;
+        }
+
+        .right-panel {
+            flex: 2;
+            min-width: 580px;
+            background: #f8f9fa;
+            border-radius: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            padding: 20px;
+        }
+
+        .section-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            border-left: 5px solid #0d6efd;
+            padding-left: 12px;
+            margin-bottom: 18px;
+            margin-top: 8px;
+            color: #1e2a3e;
+        }
+
+        .upload-area {
+            background: #f1f3f5;
+            border-radius: 16px;
+            padding: 18px 20px;
+            margin-bottom: 28px;
+            border: 1px solid #dee2e6;
+        }
+
+        .upload-label {
+            display: inline-block;
+            background: #0d6efd;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 14px;
+            margin-top: 8px;
+            border: none;
+            transition: 0.2s;
+        }
+        .upload-label:hover {
+            opacity: 0.9;
+        }
+
+        .file-name {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #495057;
+            word-break: break-all;
+        }
+
+        .info-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        .field-row {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field-row label {
+            font-weight: 600;
+            font-size: 13px;
+            color: #2c3e50;
+        }
+
+        .field-row input, .field-row textarea {
+            padding: 10px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 12px;
+            font-size: 14px;
+            font-family: inherit;
+            transition: 0.15s;
+        }
+
+        .field-row input:focus, .field-row textarea:focus {
+            outline: none;
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 3px rgba(13,110,253,0.2);
+        }
+
+        .product-item {
+            background: #f8f9fc;
+            border-radius: 14px;
+            padding: 14px;
+            margin-bottom: 12px;
+            border: 1px solid #dee2e6;
+        }
+
+        .product-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .product-row input {
+            flex: 1;
+            min-width: 100px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid #ced4da;
+        }
+
+        .btn-icon {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #dc3545;
+            padding: 4px 8px;
+        }
+
+        .add-product-btn {
+            background: #e9ecef;
+            border: 1px solid #adb5bd;
+            padding: 8px 16px;
+            border-radius: 40px;
+            font-weight: 500;
+            margin-top: 8px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .quotation-preview {
+            background: white;
+            padding: 30px 28px;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            font-family: 'Times New Roman', 'Segoe UI', 'Arial', serif;
+        }
+
+        .company-header {
+            text-align: center;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #333;
+            padding-bottom: 12px;
+        }
+
+        .company-name {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+
+        .company-details {
+            font-size: 11px;
+            color: #444;
+            line-height: 1.4;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .quotation-title {
+            text-align: center;
+            font-size: 20px;
+            font-weight: 700;
+            margin: 20px 0 12px;
+            text-decoration: underline;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 18px 0;
+            font-size: 12px;
+        }
+
+        th, td {
+            border: 1px solid #222;
+            padding: 8px 6px;
+            vertical-align: top;
+        }
+
+        th {
+            background: #f1f3f5;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .product-img {
+            max-width: 60px;
+            max-height: 50px;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .total-row {
+            font-weight: bold;
+            text-align: right;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .remark {
+            margin-top: 28px;
+            font-size: 11px;
+            border-top: 1px dashed #aaa;
+            padding-top: 14px;
+        }
+
+        .remark p {
+            margin: 4px 0;
+        }
+
+        .print-btn, .gen-btn {
+            background: #212529;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+            width: 100%;
+            font-size: 15px;
+            transition: 0.2s;
+        }
+
+        .gen-btn {
+            background: #0d6efd;
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+
+        .print-btn {
+            background: #2b3e4e;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .help-text {
+            font-size: 12px;
+            color: #6c757d;
+            margin-top: 5px;
+        }
+        
+        .status-msg {
+            margin-top: 10px;
+            font-size: 12px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: #e7f3ff;
+            color: #0d6efd;
+            font-weight: 500;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        
+        .status-msg.error {
+            background: #ffe7e7;
+            color: #dc3545;
+        }
+        
+        .status-msg.success {
+            background: #e7ffe7;
+            color: #28a745;
+        }
+        
+        .status-msg.warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="lang-bar">
+        <button class="lang-btn active" data-lang="en">English</button>
+        <button class="lang-btn" data-lang="zh">中文</button>
+    </div>
+
+    <div class="editor-preview">
+        <div class="left-panel">
+            <div class="section-title" data-i18n="import_title">📄 1. 导入数据 (Excel/Word/TXT)</div>
+            <div class="upload-area">
+                <button class="upload-label" id="uploadBtn">📂 选择文件并导入</button>
+                <input type="file" id="fileUpload" accept=".xlsx,.xls,.csv,.txt,.doc,.docx" style="display:none" />
+                <div class="file-name" id="fileNameDisplay">未选择文件</div>
+                <div class="status-msg" id="uploadStatusMsg"></div>
+                <div class="help-text">📌 支持格式：Excel(.xlsx/.xls) 需包含 Products 和 CompanyInfo 工作表；Word(.docx) 或 TXT 将自动提取产品信息。</div>
+            </div>
+
+            <div class="section-title" data-i18n="company_info">🏢 公司抬头 & 基本资料</div>
+            <div class="info-grid" id="companyInfoFields">
+                <div class="field-row"><label data-i18n="header_eng">公司英文抬头</label><input type="text" id="companyName" placeholder="ABC Trading Co.,Ltd" value="SUNRISE IMPEX LTD"></div>
+                <div class="field-row"><label>Website</label><input type="text" id="website" placeholder="www.xxx.com" value="www.sunriseimpex.com"></div>
+                <div class="field-row"><label>Add</label><input type="text" id="address" placeholder="NO-2F-B206, xxxx" value="NO-2F-B206, Huafa Business Center, Shenzhen"></div>
+                <div class="field-row"><label>Tel / Fax</label><input type="text" id="telFax" placeholder="Tel:xxxx   Fax:xxxx" value="Tel: +86 755 8888 1234   Fax: +86 755 8888 1235"></div>
+                <div class="field-row"><label data-i18n="offer_date">Offer Date</label><input type="text" id="offerDate" placeholder="2025-03-29" value="2026-03-30"></div>
+                <div class="field-row"><label data-i18n="expiry_date">Expiry Date</label><input type="text" id="expiryDate" placeholder="2025-04-29" value="2026-04-29"></div>
+                <div class="field-row"><label data-i18n="from_sales">From (Sales)</label><input type="text" id="salesPerson" placeholder="业务员" value="Michael Zhang"></div>
+            </div>
+
+            <div class="section-title" data-i18n="product_edit">📦 产品明细 (可编辑/增删)</div>
+            <div id="productListContainer"></div>
+            <button class="add-product-btn" id="addProductBtn">+ 添加产品</button>
+
+            <div class="section-title" data-i18n="cost_edit">📌 其他费用/说明 (Cost name)</div>
+            <div id="costListContainer"></div>
+            <button class="add-product-btn" id="addCostBtn">+ 添加费用项</button>
+
+            <div class="btn-group">
+                <button class="gen-btn" id="refreshPreviewBtn">✨ 刷新预览 & 同步模板</button>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <div class="section-title" data-i18n="preview_title">📄 报价单预览</div>
+            <div id="quotationPreview" class="quotation-preview"></div>
+            <button class="print-btn" id="dynamicActionBtn">🖨️ 导出 / 打印报价单</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 等待所有库加载完成
+    function waitForLibraries() {
+        return new Promise((resolve) => {
+            let checkCount = 0;
+            const checkInterval = setInterval(() => {
+                // 检查 XLSX 是否可用
+                if (typeof XLSX !== 'undefined' && XLSX.version) {
+                    clearInterval(checkInterval);
+                    resolve(true);
+                }
+                checkCount++;
+                if (checkCount > 50) { // 5秒超时
+                    clearInterval(checkInterval);
+                    console.warn("XLSX library load timeout");
+                    resolve(false);
+                }
+            }, 100);
+        });
+    }
+
+    // 多语言
+    const i18n = {
+        en: {
+            import_title: "📄 1. Import Data (Excel/Word/TXT)",
+            company_info: "🏢 Company Header & Info",
+            product_edit: "📦 Product List (Editable)",
+            cost_edit: "💰 Additional Costs / Description",
+            preview_title: "📄 Quotation Preview",
+            header_eng: "Company English Name",
+            offer_date: "Offer Date",
+            expiry_date: "Expiry Date",
+            from_sales: "From (Sales)",
+            price_term: "Price Term"
+        },
+        zh: {
+            import_title: "📄 1. 导入数据 (Excel/Word/TXT)",
+            company_info: "🏢 公司抬头及基本信息",
+            product_edit: "📦 产品明细 (可编辑)",
+            cost_edit: "💰 其他费用/说明项",
+            preview_title: "📄 报价单预览",
+            header_eng: "公司英文抬头",
+            offer_date: "报价日期",
+            expiry_date: "报价有效期",
+            from_sales: "业务员",
+            price_term: "价格术语"
+        }
+    };
+    let currentLang = 'en';
+
+    // 数据模型
+    let products = [
+        { name: "LED Desk Lamp", img: "https://placehold.co/60x50?text=LED", desc: "Touch control, 3 color temps", packing: "Color box", qty: 500, unitPrice: 12.50, amount: 6250.00 },
+        { name: "Bluetooth Speaker", img: "https://placehold.co/60x50?text=Speaker", desc: "Waterproof IPX7", packing: "Gift box", qty: 300, unitPrice: 23.80, amount: 7140.00 }
+    ];
+    let costs = [
+        { name: "Shipping Cost", description: "Sea freight to LA port", qty: 1, unitPrice: 850.00, amount: 850.00 }
+    ];
+    
+    let company = {
+        name: "SUNRISE IMPEX LTD",
+        website: "www.sunriseimpex.com",
+        address: "NO-2F-B206, Huafa Business Center, Shenzhen",
+        telFax: "Tel: +86 755 8888 1234   Fax: +86 755 8888 1235",
+        offerDate: "2026-03-30",
+        expiryDate: "2026-04-29",
+        salesPerson: "Michael Zhang",
+        priceTerm: "FOB Shenzhen"
+    };
+
+    function getCurrentCompanyData() {
+        return {
+            name: document.getElementById('companyName')?.value || company.name,
+            website: document.getElementById('website')?.value || company.website,
+            address: document.getElementById('address')?.value || company.address,
+            telFax: document.getElementById('telFax')?.value || company.telFax,
+            offerDate: document.getElementById('offerDate')?.value || company.offerDate,
+            expiryDate: document.getElementById('expiryDate')?.value || company.expiryDate,
+            salesPerson: document.getElementById('salesPerson')?.value || company.salesPerson,
+            priceTerm: document.getElementById('priceTermInput')?.value || company.priceTerm,
+        };
+    }
+
+    function calcTotalAmount() {
+        let prodTotal = products.reduce((sum, p) => sum + (p.amount || 0), 0);
+        let costTotal = costs.reduce((sum, c) => sum + (c.amount || 0), 0);
+        return prodTotal + costTotal;
+    }
+
+    function showStatus(message, type = 'info') {
+        const statusDiv = document.getElementById('uploadStatusMsg');
+        if (statusDiv) {
+            statusDiv.innerHTML = message;
+            statusDiv.className = `status-msg ${type}`;
+            setTimeout(() => {
+                if (statusDiv.innerHTML === message) {
+                    statusDiv.style.opacity = '0.7';
+                    setTimeout(() => {
+                        if (statusDiv.innerHTML === message) {
+                            statusDiv.className = 'status-msg';
+                            statusDiv.innerHTML = '';
+                            statusDiv.style.opacity = '';
+                        }
+                    }, 2000);
+                }
+            }, 5000);
+        }
+    }
+
+    // 渲染左侧产品列表
+    function renderProductEditors() {
+        const container = document.getElementById('productListContainer');
+        if (!container) return;
+        container.innerHTML = '';
+        products.forEach((prod, idx) => {
+            const div = document.createElement('div');
+            div.className = 'product-item';
+            div.innerHTML = `
+                <div class="product-row">
+                    <input type="text" placeholder="Product Name" value="${escapeHtml(prod.name)}" data-field="name" data-idx="${idx}" class="prod-input">
+                    <input type="text" placeholder="Image URL" value="${escapeHtml(prod.img)}" data-field="img" data-idx="${idx}" class="prod-input img-url-input">
+                    <input type="text" placeholder="Description" value="${escapeHtml(prod.desc)}" data-field="desc" data-idx="${idx}" class="prod-input">
+                </div>
+                <div class="product-row">
+                    <input type="text" placeholder="Packing" value="${escapeHtml(prod.packing)}" data-field="packing" data-idx="${idx}" class="prod-input">
+                    <input type="number" placeholder="Quantity" value="${prod.qty}" data-field="qty" data-idx="${idx}" class="prod-input">
+                    <input type="number" step="0.01" placeholder="Unit Price (USD)" value="${prod.unitPrice}" data-field="unitPrice" data-idx="${idx}" class="prod-input">
+                    <span style="font-size:13px;">Amount: <strong>${(prod.amount || 0).toFixed(2)}</strong></span>
+                    <button class="btn-icon" data-delidx="${idx}">🗑️</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+        attachProductEvents();
+    }
+
+    function attachProductEvents() {
+        document.querySelectorAll('.prod-input').forEach(inp => {
+            inp.removeEventListener('input', handleProductInput);
+            inp.addEventListener('input', handleProductInput);
+        });
+        document.querySelectorAll('.btn-icon[data-delidx]').forEach(btn => {
+            btn.removeEventListener('click', handleProductDelete);
+            btn.addEventListener('click', handleProductDelete);
+        });
+    }
+
+    function handleProductInput(e) {
+        const idx = parseInt(e.target.dataset.idx);
+        const field = e.target.dataset.field;
+        let val = e.target.value;
+        if (field === 'qty' || field === 'unitPrice') val = parseFloat(val) || 0;
+        if (products[idx]) {
+            products[idx][field] = val;
+            if (field === 'qty' || field === 'unitPrice') {
+                products[idx].amount = (products[idx].qty || 0) * (products[idx].unitPrice || 0);
+            }
+            renderProductEditors();
+            renderQuotation();
+        }
+    }
+    
+    function handleProductDelete(e) {
+        const idx = parseInt(e.target.dataset.delidx);
+        products.splice(idx, 1);
+        renderProductEditors();
+        renderQuotation();
+    }
+
+    // 费用编辑
+    function renderCostEditors() {
+        const container = document.getElementById('costListContainer');
+        if (!container) return;
+        container.innerHTML = '';
+        costs.forEach((cost, idx) => {
+            const div = document.createElement('div');
+            div.className = 'product-item';
+            div.innerHTML = `
+                <div class="product-row">
+                    <input type="text" placeholder="Cost name" value="${escapeHtml(cost.name)}" data-cfield="name" data-cidx="${idx}" class="cost-input">
+                    <input type="text" placeholder="Description" value="${escapeHtml(cost.description)}" data-cfield="description" data-cidx="${idx}" class="cost-input">
+                    <input type="number" placeholder="Qty" value="${cost.qty}" data-cfield="qty" data-cidx="${idx}" class="cost-input">
+                    <input type="number" step="0.01" placeholder="Unit Price" value="${cost.unitPrice}" data-cfield="unitPrice" data-cidx="${idx}" class="cost-input">
+                    <span>Amount: ${(cost.amount || 0).toFixed(2)}</span>
+                    <button class="btn-icon" data-cdelidx="${idx}">🗑️</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+        attachCostEvents();
+    }
+    
+    function attachCostEvents() {
+        document.querySelectorAll('.cost-input').forEach(inp => {
+            inp.removeEventListener('input', handleCostInput);
+            inp.addEventListener('input', handleCostInput);
+        });
+        document.querySelectorAll('.btn-icon[data-cdelidx]').forEach(btn => {
+            btn.removeEventListener('click', handleCostDelete);
+            btn.addEventListener('click', handleCostDelete);
+        });
+    }
+    
+    function handleCostInput(e) {
+        const idx = parseInt(e.target.dataset.cidx);
+        const field = e.target.dataset.cfield;
+        let val = e.target.value;
+        if (field === 'qty' || field === 'unitPrice') val = parseFloat(val) || 0;
+        if (costs[idx]) {
+            costs[idx][field] = val;
+            if (field === 'qty' || field === 'unitPrice') {
+                costs[idx].amount = (costs[idx].qty || 0) * (costs[idx].unitPrice || 0);
+            }
+            renderCostEditors();
+            renderQuotation();
+        }
+    }
+    
+    function handleCostDelete(e) {
+        const idx = parseInt(e.target.dataset.cdelidx);
+        costs.splice(idx, 1);
+        renderCostEditors();
+        renderQuotation();
+    }
+
+    function getQuotationHTML() {
+        const companyData = getCurrentCompanyData();
+        const productRows = products.map(p => `
+            <tr>
+                <td>${escapeHtml(p.name)}</td>
+                <td style="text-align:center"><img src="${escapeHtml(p.img)}" class="product-img" onerror="this.src='https://placehold.co/60x50?text=No+Image'" alt="pic"></td>
+                <td>${escapeHtml(p.desc)}</td>
+                <td>${escapeHtml(p.packing)}</td>
+                <td>${p.qty}</td>
+                <td>$${p.unitPrice.toFixed(2)}</td>
+                <td>$${p.amount.toFixed(2)}</td>
+             </tr>
+        `).join('');
+        
+        const costRows = costs.map(c => `<tr><td>${escapeHtml(c.name)}</td><td colspan="2">${escapeHtml(c.description)}</td><td>${c.qty}</td><td>$${c.unitPrice.toFixed(2)}</td><td colspan="2">$${c.amount.toFixed(2)}</td></tr>`).join('');
+        const total = calcTotalAmount();
+        return `
+            <div class="company-header">
+                <div class="company-name">${escapeHtml(companyData.name)}</div>
+                <div class="company-details">Website: ${escapeHtml(companyData.website)} &nbsp;|&nbsp; ${escapeHtml(companyData.telFax)}</div>
+                <div class="company-details">Add: ${escapeHtml(companyData.address)}</div>
+                <div class="company-details"><strong>Offer Date:</strong> ${escapeHtml(companyData.offerDate)} &nbsp;&nbsp; <strong>Expiry Date:</strong> ${escapeHtml(companyData.expiryDate)} &nbsp;&nbsp; <strong>From:</strong> ${escapeHtml(companyData.salesPerson)}</div>
+            </div>
+            <div class="quotation-title">QUOTATION SHEET</div>
+            <table>
+                <thead><tr><th>Product Name</th><th>Picture</th><th>Description & Specification</th><th>Packing</th><th>Quantity</th><th>Unit Price (USD)</th><th>Amount (USD)</th></tr></thead>
+                <tbody>${productRows || '<tr><td colspan="7">No products</td></tr>'}</tbody>
+            </table>
+            ${costs.length ? `<table class="cost-table"><thead><tr><th>Cost name</th><th colspan="2">Description of Cost</th><th>Quantity</th><th>Unit Price (USD)</th><th colspan="2">Amount (USD)</th></tr></thead><tbody>${costRows}</tbody></table>` : ''}
+            <div><strong>Price Term:</strong> ${escapeHtml(companyData.priceTerm)}</div>
+            <div class="total-row"><strong>Total Amount (USD):</strong> $${total.toFixed(2)}</div>
+            <div class="remark">
+                <p><strong>Remark & Terms</strong></p>
+                <p>1. Payment Terms: T/T (Wire Transfer, 50% before production, the balance before shipment).</p>
+                <p>2. Time of Delivery: Normally within 30 working days after receive payment.</p>
+                <p>3. Package: Paper box + carton box</p>
+            </div>
+        `;
+    }
+    
+    function renderQuotation() {
+        const previewDiv = document.getElementById('quotationPreview');
+        if (previewDiv) previewDiv.innerHTML = getQuotationHTML();
+    }
+
+    // 导出 Excel
+    function exportToExcel() {
+        try {
+            if (typeof XLSX === 'undefined') {
+                showStatus("❌ Excel导出库未加载，请刷新页面重试", "error");
+                return;
+            }
+            const companyData = getCurrentCompanyData();
+            const total = calcTotalAmount();
+            const wb = XLSX.utils.book_new();
+            const sheetData = [];
+            sheetData.push([companyData.name]);
+            sheetData.push([`Website: ${companyData.website}  |  ${companyData.telFax}`]);
+            sheetData.push([`Add: ${companyData.address}`]);
+            sheetData.push([`Offer Date: ${companyData.offerDate}    Expiry Date: ${companyData.expiryDate}    From: ${companyData.salesPerson}`]);
+            sheetData.push([]);
+            sheetData.push(["QUOTATION SHEET"]);
+            sheetData.push([]);
+            sheetData.push(["Product Name", "Picture URL", "Description & Specification", "Packing", "Quantity", "Unit Price (USD)", "Amount (USD)"]);
+            products.forEach(p => {
+                sheetData.push([p.name, p.img, p.desc, p.packing, p.qty, p.unitPrice, p.amount]);
+            });
+            sheetData.push([]);
+            if (costs.length) {
+                sheetData.push(["Cost name", "Description of Cost", "", "Quantity", "Unit Price (USD)", "Amount (USD)"]);
+                costs.forEach(c => {
+                    sheetData.push([c.name, c.description, "", c.qty, c.unitPrice, c.amount]);
+                });
+                sheetData.push([]);
+            }
+            sheetData.push([`Price Term: ${companyData.priceTerm}`]);
+            sheetData.push([`Total Amount (USD): $${total.toFixed(2)}`]);
+            sheetData.push([]);
+            sheetData.push(["Remark & Terms"]);
+            sheetData.push(["1. Payment Terms: T/T (Wire Transfer, 50% before production, the balance before shipment)."]);
+            sheetData.push(["2. Time of Delivery: Normally within 30 working days after receive payment."]);
+            sheetData.push(["3. Package: Paper box + carton box"]);
+            
+            const ws = XLSX.utils.aoa_to_sheet(sheetData);
+            ws['!cols'] = [{wch:25},{wch:35},{wch:30},{wch:15},{wch:12},{wch:15},{wch:15}];
+            XLSX.utils.book_append_sheet(wb, ws, "Quotation");
+            XLSX.writeFile(wb, `Quotation_${companyData.name.replace(/\s/g, '_')}_${new Date().toISOString().slice(0,19)}.xlsx`);
+            showStatus("✅ 报价单已导出为Excel文件", "success");
+        } catch (e) {
+            console.error(e);
+            showStatus("❌ 导出失败: " + e.message, "error");
+        }
+    }
+    
+    function printQuotation() {
+        const originalTitle = document.title;
+        document.title = "";
+        window.print();
+        setTimeout(() => { document.title = originalTitle; }, 100);
+    }
+
+    // ========== 核心：文件解析 ==========
+    async function parseExcelFile(file, data) {
+        if (typeof XLSX === 'undefined') {
+            showStatus("❌ Excel解析库未加载，请刷新页面重试", "error");
+            return false;
+        }
+        
+        try {
+            const workbook = XLSX.read(data, { type: 'array' });
+            let productFound = false;
+            let companyFound = false;
+            
+            // 尝试读取 Products 工作表
+            const productSheet = workbook.Sheets["Products"] || workbook.Sheets["Product"];
+            if (productSheet) {
+                const rows = XLSX.utils.sheet_to_json(productSheet, { header: 1, defval: "" });
+                if (rows && rows.length > 1) {
+                    const newProducts = [];
+                    for (let i = 1; i < rows.length; i++) {
+                        const row = rows[i];
+                        if (!row || row.length < 6) continue;
+                        const name = row[0] ? String(row[0]).trim() : "";
+                        if (!name || name === "ProductName" || name === "Product Name") continue;
+                        const qty = parseFloat(row[4]) || 0;
+                        const price = parseFloat(row[5]) || 0;
+                        if (qty === 0 && price === 0 && !name) continue;
+                        newProducts.push({
+                            name: name,
+                            img: row[1] ? String(row[1]) : "https://placehold.co/60x50?text=Product",
+                            desc: row[2] ? String(row[2]) : "",
+                            packing: row[3] ? String(row[3]) : "Standard",
+                            qty: qty,
+                            unitPrice: price,
+                            amount: qty * price
+                        });
+                    }
+                    if (newProducts.length) {
+                        products = newProducts;
+                        productFound = true;
+                        renderProductEditors();
+                        showStatus(`✅ 从 Products 工作表导入 ${products.length} 个产品`, "success");
+                    }
+                }
+            }
+            
+            // 读取 CompanyInfo 工作表
+            const companySheet = workbook.Sheets["CompanyInfo"] || workbook.Sheets["Company"];
+            if (companySheet) {
+                const rows = XLSX.utils.sheet_to_json(companySheet, { header: 1, defval: "" });
+                for (let row of rows) {
+                    if (!row || row.length < 2) continue;
+                    const field = row[0] ? String(row[0]).trim() : "";
+                    const value = row[1] ? String(row[1]).trim() : "";
+                    if (field === "CompanyName") { document.getElementById('companyName').value = value; companyFound = true; }
+                    if (field === "Website") document.getElementById('website').value = value;
+                    if (field === "Address") document.getElementById('address').value = value;
+                    if (field === "TelFax") document.getElementById('telFax').value = value;
+                    if (field === "OfferDate") document.getElementById('offerDate').value = value;
+                    if (field === "ExpiryDate") document.getElementById('expiryDate').value = value;
+                    if (field === "SalesPerson") document.getElementById('salesPerson').value = value;
+                    if (field === "PriceTerm") document.getElementById('priceTermInput').value = value;
+                }
+                if (companyFound) showStatus("✅ 公司信息已更新", "success");
+            }
+            
+            if (!productFound && !companyFound) {
+                showStatus("⚠️ 未找到 Products 或 CompanyInfo 工作表，请确保Excel包含这两个工作表", "warning");
+                return false;
+            }
+            renderQuotation();
+            return true;
+        } catch (e) {
+            console.error("Excel解析错误:", e);
+            showStatus(`❌ Excel解析失败: ${e.message}`, "error");
+            return false;
+        }
+    }
+    
+    async function parseTextFile(file, text) {
+        const lines = text.split(/\r?\n/);
+        const extracted = [];
+        for (let line of lines) {
+            line = line.trim();
+            if (line.length < 5) continue;
+            const qtyMatch = line.match(/(\d+)\s*(pcs|PCS|units|UNIT|QTY|qty|数量|个|台)/i);
+            const priceMatch = line.match(/[\$\uFF04]\s*(\d+(?:\.\d{1,2})?)/);
+            if (qtyMatch && priceMatch) {
+                let qty = parseInt(qtyMatch[1]);
+                let price = parseFloat(priceMatch[1]);
+                let name = line.replace(qtyMatch[0], '').replace(priceMatch[0], '').replace(/[0-9]+/g, '').replace(/[^\w\s\u4e00-\u9fa5]/g, ' ').trim();
+                if (name.length < 2) name = "Product";
+                if (qty > 0 && price > 0 && !extracted.some(p => p.name === name && p.qty === qty)) {
+                    extracted.push({ name, img: "https://placehold.co/60x50?text=Item", desc: "", packing: "Carton", qty, unitPrice: price, amount: qty * price });
+                }
+            }
+        }
+        
+        if (extracted.length > 0) {
+            products = extracted;
+            renderProductEditors();
+            renderQuotation();
+            showStatus(`✅ 从文本提取 ${products.length} 个产品`, "success");
+            return true;
+        } else {
+            showStatus("⚠️ 未能从文本中提取到产品信息。请确保文本包含类似 '产品名 100pcs $12.50' 的格式", "warning");
+            return false;
+        }
+    }
+    
+    async function importGeneralFile(file) {
+        const fileName = file.name;
+        const fileSize = (file.size / 1024).toFixed(2);
+        showStatus(`📄 正在解析: ${fileName} (${fileSize} KB)...`, "info");
+        
+        try {
+            if (fileName.match(/\.xlsx?$|\.xls$|\.csv$/i)) {
+                const data = await file.arrayBuffer();
+                await parseExcelFile(file, data);
+                return;
+            }
+            
+            if (fileName.endsWith(".docx")) {
+                if (typeof mammoth === 'undefined') {
+                    showStatus("❌ Word解析库未加载，请刷新页面重试", "error");
+                    return;
+                }
+                const arrayBuffer = await file.arrayBuffer();
+                const result = await mammoth.extractRawText({ arrayBuffer });
+                const text = result.value;
+                if (!text || text.trim().length < 10) {
+                    showStatus("❌ Word文件内容为空或无法读取", "error");
+                    return;
+                }
+                await parseTextFile(file, text);
+                return;
+            }
+            
+            if (fileName.endsWith(".txt")) {
+                const text = await file.text();
+                if (!text || text.trim().length < 5) {
+                    showStatus("❌ TXT文件内容为空", "error");
+                    return;
+                }
+                await parseTextFile(file, text);
+                return;
+            }
+            
+            showStatus(`❌ 不支持的文件类型: ${fileName}，请上传 .xlsx/.xls/.csv/.docx/.txt`, "error");
+        } catch (e) {
+            console.error("解析错误:", e);
+            showStatus(`❌ 解析失败: ${e.message}。请检查文件格式是否正确`, "error");
+        }
+    }
+
+    // 按钮状态机
+    let actionClickCount = 0;
+    function onMainActionClick() {
+        actionClickCount++;
+        if (actionClickCount % 2 === 1) {
+            printQuotation();
+        } else {
+            exportToExcel();
+        }
+    }
+
+    async function init() {
+        // 等待库加载完成
+        const libLoaded = await waitForLibraries();
+        if (!libLoaded) {
+            showStatus("⚠️ Excel解析库加载较慢，但功能可能正常。如持续失败，请刷新页面重试", "warning");
+        } else {
+            console.log("XLSX library loaded, version:", XLSX.version);
+        }
+        
+        const fileInput = document.getElementById('fileUpload');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const fileNameSpan = document.getElementById('fileNameDisplay');
+        
+        uploadBtn.onclick = () => fileInput.click();
+        fileInput.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            fileNameSpan.innerText = `已选: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+            await importGeneralFile(file);
+            fileInput.value = '';
+        };
+        
+        document.getElementById('addProductBtn').onclick = () => {
+            products.push({ name: "New Product", img: "https://placehold.co/60x50?text=New", desc: "", packing: "Carton", qty: 1, unitPrice: 0, amount: 0 });
+            renderProductEditors(); renderQuotation();
+        };
+        document.getElementById('addCostBtn').onclick = () => {
+            costs.push({ name: "Other cost", description: "", qty: 1, unitPrice: 0, amount: 0 });
+            renderCostEditors(); renderQuotation();
+        };
+        document.getElementById('refreshPreviewBtn').onclick = () => { renderProductEditors(); renderCostEditors(); renderQuotation(); };
+        
+        const mainBtn = document.getElementById('dynamicActionBtn');
+        mainBtn.onclick = onMainActionClick;
+        
+        const priceTermDiv = document.createElement('div');
+        priceTermDiv.className = 'field-row';
+        priceTermDiv.innerHTML = `<label data-i18n="price_term">Price Term</label><input type="text" id="priceTermInput" placeholder="FOB/CIF" value="FOB Shenzhen">`;
+        document.getElementById('companyInfoFields').appendChild(priceTermDiv);
+        
+        renderProductEditors(); renderCostEditors(); renderQuotation();
+        
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.dataset.i18n;
+                if (i18n[lang][key]) el.innerText = i18n[lang][key];
+            });
+            document.querySelectorAll('.lang-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`.lang-btn[data-lang="${lang}"]`).classList.add('active');
+        }
+        document.querySelectorAll('.lang-btn').forEach(btn => btn.onclick = () => setLanguage(btn.dataset.lang));
+        setLanguage('en');
+        
+        showStatus("✨ 系统已就绪，点击「选择文件并导入」开始使用", "info");
+    }
+    
+    function escapeHtml(str) { if(!str) return ''; return String(str).replace(/[&<>]/g, function(m){ if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+    
+    init();
+</script>
+</body>
+</html>
